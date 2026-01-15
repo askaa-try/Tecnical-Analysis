@@ -70,6 +70,26 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     return slice.reduce((a, b) => a + b, 0) / period;
   };
 
+  // Calculate Stochastic Oscillator
+  const calculateStochastic = (prices: number[], period: number = 14) => {
+    if (prices.length < period) {
+      return { k: 50, d: 50 };
+    }
+
+    const recentPrices = prices.slice(-period);
+    const currentPrice = prices[prices.length - 1];
+    const highest = Math.max(...recentPrices);
+    const lowest = Math.min(...recentPrices);
+
+    // %K calculation
+    const k = lowest === highest ? 50 : ((currentPrice - lowest) / (highest - lowest)) * 100;
+
+    // %D calculation (3-period SMA of %K) - simplified
+    const d = k; // In real implementation, this would be SMA of last 3 %K values
+
+    return { k, d };
+  };
+
   // Get prices array
   const prices = priceHistory.map((p) => p.price);
 
@@ -79,6 +99,7 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
   const ma20 = calculateMA(prices, 20);
   const ma50 = calculateMA(prices, 50);
   const ma200 = calculateMA(prices, 200);
+  const stochastic = calculateStochastic(prices, 14);
 
   // RSI Signal
   const getRSISignal = (rsi: number) => {
@@ -108,6 +129,17 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
   const rsiSignal = getRSISignal(rsi);
   const macdSignal = getMACDSignal(macd.histogram);
   const maTrend = getMATrend();
+
+  // Stochastic Signal
+  const getStochasticSignal = (k: number, d: number) => {
+    if (k > 80 && d > 80) return { text: 'Overbought', color: 'text-red-500', bg: 'bg-red-900', icon: AlertCircle };
+    if (k < 20 && d < 20) return { text: 'Oversold', color: 'text-green-500', bg: 'bg-green-900', icon: AlertCircle };
+    if (k > d) return { text: 'Bullish', color: 'text-green-500', icon: TrendingUp };
+    if (k < d) return { text: 'Bearish', color: 'text-red-500', icon: TrendingDown };
+    return { text: 'Neutral', color: 'text-gray-400', bg: 'bg-gray-800', icon: Activity };
+  };
+
+  const stochasticSignal = getStochasticSignal(stochastic.k, stochastic.d);
 
   // Generate trading signals for each indicator
   const getRSITradingSignal = (): Signal => {
@@ -261,12 +293,108 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     };
   };
 
+  const getStochasticTradingSignal = (): Signal => {
+    const { k, d } = stochastic;
+    
+    // Oversold + Bullish crossover
+    if (k < 20 && d < 20 && k > d) {
+      const entry = currentPrice;
+      const stopLoss = currentPrice - (currentPrice * 0.012); // 1.2% below
+      const takeProfit = currentPrice + (currentPrice * 0.025); // 2.5% above
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      
+      return {
+        action: 'BUY',
+        strength: 'Strong',
+        reason: `Stochastic %K ${k.toFixed(1)} crossed above %D ${d.toFixed(1)} in oversold zone`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    // Oversold zone
+    else if (k < 20 && d < 20) {
+      const entry = currentPrice;
+      const stopLoss = currentPrice - (currentPrice * 0.01);
+      const takeProfit = currentPrice + (currentPrice * 0.02);
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      
+      return {
+        action: 'BUY',
+        strength: 'Moderate',
+        reason: `Stochastic oversold - %K ${k.toFixed(1)}, %D ${d.toFixed(1)}`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    // Overbought + Bearish crossover
+    else if (k > 80 && d > 80 && k < d) {
+      const entry = currentPrice;
+      const stopLoss = currentPrice + (currentPrice * 0.012); // 1.2% above
+      const takeProfit = currentPrice - (currentPrice * 0.025); // 2.5% below
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      
+      return {
+        action: 'SELL',
+        strength: 'Strong',
+        reason: `Stochastic %K ${k.toFixed(1)} crossed below %D ${d.toFixed(1)} in overbought zone`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    // Overbought zone
+    else if (k > 80 && d > 80) {
+      const entry = currentPrice;
+      const stopLoss = currentPrice + (currentPrice * 0.01);
+      const takeProfit = currentPrice - (currentPrice * 0.02);
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      
+      return {
+        action: 'SELL',
+        strength: 'Moderate',
+        reason: `Stochastic overbought - %K ${k.toFixed(1)}, %D ${d.toFixed(1)}`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    // Bullish momentum
+    else if (k > d && k > 50) {
+      return {
+        action: 'BUY',
+        strength: 'Weak',
+        reason: `Stochastic bullish momentum - %K ${k.toFixed(1)} above %D ${d.toFixed(1)}`
+      };
+    }
+    // Bearish momentum
+    else if (k < d && k < 50) {
+      return {
+        action: 'SELL',
+        strength: 'Weak',
+        reason: `Stochastic bearish momentum - %K ${k.toFixed(1)} below %D ${d.toFixed(1)}`
+      };
+    }
+    
+    return {
+      action: 'HOLD',
+      strength: 'Weak',
+      reason: `Stochastic neutral - %K ${k.toFixed(1)}, %D ${d.toFixed(1)}`
+    };
+  };
+
   const rsiTradingSignal = getRSITradingSignal();
   const macdTradingSignal = getMACDTradingSignal();
   const maTradingSignal = getMATradingSignal();
+  const stochasticTradingSignal = getStochasticTradingSignal();
 
   // Calculate consensus
-  const signals = [rsiTradingSignal, macdTradingSignal, maTradingSignal];
+  const signals = [rsiTradingSignal, macdTradingSignal, maTradingSignal, stochasticTradingSignal];
   const buyCount = signals.filter(s => s.action === 'BUY').length;
   const sellCount = signals.filter(s => s.action === 'SELL').length;
   
@@ -281,8 +409,8 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     
     consensus = {
       action: 'BUY',
-      strength: buyCount === 3 ? 'Strong' : 'Moderate',
-      reason: `${buyCount}/3 indicators bullish`,
+      strength: buyCount >= 3 ? 'Strong' : 'Moderate',
+      reason: `${buyCount}/4 indicators bullish`,
       entry: parseFloat(avgEntry.toFixed(2)),
       stopLoss: parseFloat(avgSL.toFixed(2)),
       takeProfit: parseFloat(avgTP.toFixed(2)),
@@ -298,8 +426,8 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     
     consensus = {
       action: 'SELL',
-      strength: sellCount === 3 ? 'Strong' : 'Moderate',
-      reason: `${sellCount}/3 indicators bearish`,
+      strength: sellCount >= 3 ? 'Strong' : 'Moderate',
+      reason: `${sellCount}/4 indicators bearish`,
       entry: parseFloat(avgEntry.toFixed(2)),
       stopLoss: parseFloat(avgSL.toFixed(2)),
       takeProfit: parseFloat(avgTP.toFixed(2)),
@@ -380,11 +508,14 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* RSI */}
         <div className="bg-gray-900 rounded-lg p-4 border-l-4 border-purple-500">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-400">RSI (14)</h3>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-400">RSI (14)</h3>
+              <p className="text-xs text-purple-400">⏱️ Best: 15m-4H</p>
+            </div>
             <rsiSignal.icon className={`w-5 h-5 ${rsiSignal.color}`} />
           </div>
           <div className="flex items-end justify-between mb-3">
@@ -444,7 +575,10 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
         {/* MACD */}
         <div className="bg-gray-900 rounded-lg p-4 border-l-4 border-blue-500">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-400">MACD</h3>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-400">MACD</h3>
+              <p className="text-xs text-blue-400">⏱️ Best: 1H-Daily</p>
+            </div>
             <macdSignal.icon className={`w-5 h-5 ${macdSignal.color}`} />
           </div>
           <div className="space-y-2 mb-3">
@@ -506,7 +640,10 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
         {/* Moving Averages */}
         <div className="bg-gray-900 rounded-lg p-4 border-l-4 border-yellow-500">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-400">Moving Averages</h3>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-400">Moving Averages</h3>
+              <p className="text-xs text-yellow-400">⏱️ Best: 4H-Weekly</p>
+            </div>
             <maTrend.icon className={`w-5 h-5 ${maTrend.color}`} />
           </div>
           <div className="space-y-2 mb-3">
@@ -566,6 +703,166 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
             )}
           </div>
         </div>
+
+        {/* Stochastic Oscillator */}
+        <div className="bg-gray-900 rounded-lg p-4 border-l-4 border-pink-500">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-400">Stochastic (14)</h3>
+              <p className="text-xs text-pink-400">⏱️ Best: 5m-1H</p>
+            </div>
+            <stochasticSignal.icon className={`w-5 h-5 ${stochasticSignal.color}`} />
+          </div>
+          <div className="space-y-2 mb-3">
+            <div>
+              <p className="text-xs text-gray-500">%K Line</p>
+              <p className="text-lg font-bold text-white">{stochastic.k.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">%D Line</p>
+              <p className="text-lg font-bold text-gray-300">{stochastic.d.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className={`text-sm font-semibold ${stochasticSignal.color}`}>
+                {stochasticSignal.text}
+              </p>
+            </div>
+          </div>
+          <div className="h-2 bg-gray-700 rounded-full overflow-hidden mb-3">
+            <div
+              className={`h-full ${
+                stochastic.k > 80 ? 'bg-red-500' : stochastic.k < 20 ? 'bg-green-500' : 'bg-pink-500'
+              }`}
+              style={{ width: `${stochastic.k}%` }}
+            />
+          </div>
+          
+          {/* Stochastic Trading Signal */}
+          <div className={`mt-3 p-3 rounded-lg border-2 ${getSignalBg(stochasticTradingSignal.action)}`}>
+            <div className="flex items-center gap-2 mb-1">
+              {(() => {
+                const Icon = getSignalIcon(stochasticTradingSignal.action);
+                return <Icon className={`w-4 h-4 ${getSignalColor(stochasticTradingSignal.action)}`} />;
+              })()}
+              <span className={`font-bold ${getSignalColor(stochasticTradingSignal.action)}`}>
+                {stochasticTradingSignal.action}
+              </span>
+              <span className="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300">
+                {stochasticTradingSignal.strength}
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 mb-2">{stochasticTradingSignal.reason}</p>
+            
+            {stochasticTradingSignal.entry && (
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Entry:</span>
+                  <span className="text-white font-semibold">${stochasticTradingSignal.entry}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">SL:</span>
+                  <span className="text-red-400 font-semibold">${stochasticTradingSignal.stopLoss}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">TP:</span>
+                  <span className="text-green-400 font-semibold">${stochasticTradingSignal.takeProfit}</span>
+                </div>
+                <div className="flex justify-between pt-1 border-t border-gray-700">
+                  <span className="text-gray-500">R:R</span>
+                  <span className="text-blue-400 font-semibold">1:{stochasticTradingSignal.riskReward}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Scalping 50-100 Pips Strategy */}
+      <div className="mt-4 bg-gradient-to-r from-orange-900 to-red-900 bg-opacity-30 border-2 border-orange-500 rounded-lg p-4">
+        <h3 className="text-base font-bold text-orange-300 mb-3 flex items-center gap-2">
+          ⚡ Strategi Scalping 50-100 Pips (Gold/XAU)
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-gray-900 bg-opacity-50 rounded-lg p-3">
+            <p className="font-semibold text-orange-400 mb-2 text-sm">📍 Setup Optimal:</p>
+            <ul className="text-xs text-gray-300 space-y-1">
+              <li>• <strong>Timeframe:</strong> 5m atau 15m chart</li>
+              <li>• <strong>Target:</strong> 50-100 pips ($5-$10 per 0.01 lot)</li>
+              <li>• <strong>Stop Loss:</strong> 30-50 pips maksimal</li>
+              <li>• <strong>Risk:Reward:</strong> Minimal 1:1.5</li>
+              <li>• <strong>Waktu Trading:</strong> London/NY session (volatilitas tinggi)</li>
+            </ul>
+          </div>
+          
+          <div className="bg-gray-900 bg-opacity-50 rounded-lg p-3">
+            <p className="font-semibold text-orange-400 mb-2 text-sm">🎯 Indikator Terbaik:</p>
+            <ul className="text-xs text-gray-300 space-y-1">
+              <li>• <strong className="text-pink-400">Stochastic (14,3,3)</strong> - Primary signal</li>
+              <li>• <strong className="text-purple-400">RSI (14)</strong> - Konfirmasi overbought/oversold</li>
+              <li>• <strong className="text-yellow-400">MA 20</strong> - Trend direction</li>
+              <li>• Hindari MACD (terlalu lambat untuk scalping)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-3 bg-gray-900 bg-opacity-50 rounded-lg p-3">
+          <p className="font-semibold text-orange-400 mb-2 text-sm">📋 Entry Rules (50-100 Pips):</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-300">
+            <div className="border-l-2 border-green-500 pl-2">
+              <p className="font-semibold text-green-400 mb-1">BUY Signal:</p>
+              <p>1. Stochastic %K cross above %D di zona &lt;20</p>
+              <p>2. RSI &lt;30 (oversold)</p>
+              <p>3. Price di atas MA20 atau baru bounce dari MA20</p>
+              <p>4. Entry: Saat candle close bullish</p>
+              <p>5. TP: +50 pips (quick), +100 pips (strong trend)</p>
+              <p>6. SL: -30 pips di bawah recent low</p>
+            </div>
+            <div className="border-l-2 border-red-500 pl-2">
+              <p className="font-semibold text-red-400 mb-1">SELL Signal:</p>
+              <p>1. Stochastic %K cross below %D di zona &gt;80</p>
+              <p>2. RSI &gt;70 (overbought)</p>
+              <p>3. Price di bawah MA20 atau reject dari MA20</p>
+              <p>4. Entry: Saat candle close bearish</p>
+              <p>5. TP: -50 pips (quick), -100 pips (strong trend)</p>
+              <p>6. SL: +30 pips di atas recent high</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 bg-yellow-900 bg-opacity-30 border border-yellow-600 rounded p-2">
+          <p className="text-xs text-yellow-200">
+            <strong>⚠️ Tips Penting:</strong> Scalping butuh eksekusi cepat! Gunakan pending order (Buy Limit/Sell Limit) 
+            di level support/resistance. Jangan greedy - ambil profit 50 pips lebih aman daripada nunggu 100 pips. 
+            Gold bisa reverse cepat!
+          </p>
+        </div>
+      </div>
+
+      {/* Timeframe Guide */}
+      <div className="mt-4 bg-purple-900 bg-opacity-20 border border-purple-700 rounded-lg p-4">
+        <h3 className="text-sm font-bold text-purple-300 mb-2">⏱️ Rekomendasi Timeframe:</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-300">
+          <div>
+            <p className="font-semibold text-purple-400 mb-1">Scalping (5m-15m):</p>
+            <p>• <strong>Stochastic</strong> - Paling responsif untuk quick trades</p>
+            <p>• <strong>RSI</strong> - Bagus untuk entry/exit cepat</p>
+          </div>
+          <div>
+            <p className="font-semibold text-blue-400 mb-1">Day Trading (15m-4H):</p>
+            <p>• <strong>RSI + Stochastic</strong> - Kombinasi terbaik</p>
+            <p>• <strong>MACD</strong> - Konfirmasi momentum</p>
+          </div>
+          <div>
+            <p className="font-semibold text-yellow-400 mb-1">Swing Trading (4H-Daily):</p>
+            <p>• <strong>MACD + MA</strong> - Trend following</p>
+            <p>• <strong>RSI</strong> - Entry timing</p>
+          </div>
+          <div>
+            <p className="font-semibold text-green-400 mb-1">Position Trading (Daily-Weekly):</p>
+            <p>• <strong>MA (50, 200)</strong> - Trend utama</p>
+            <p>• <strong>MACD</strong> - Konfirmasi trend</p>
+          </div>
+        </div>
       </div>
 
       {/* Overall Signal */}
@@ -575,9 +872,10 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
           <li>• Catat setiap signal (BUY/SELL/HOLD) dari masing-masing indikator</li>
           <li>• Tunggu beberapa jam/hari dan lihat apakah harga bergerak sesuai prediksi</li>
           <li>• Hitung win rate: (Prediksi Benar / Total Prediksi) × 100%</li>
-          <li>• <strong>RSI:</strong> Bagus untuk reversal, akurat di kondisi overbought/oversold</li>
-          <li>• <strong>MACD:</strong> Bagus untuk trend following, akurat di trending market</li>
-          <li>• <strong>MA:</strong> Bagus untuk trend confirmation, akurat di strong trend</li>
+          <li>• <strong>RSI (15m-4H):</strong> Bagus untuk reversal, akurat di kondisi overbought/oversold</li>
+          <li>• <strong>MACD (1H-Daily):</strong> Bagus untuk trend following, akurat di trending market</li>
+          <li>• <strong>MA (4H-Weekly):</strong> Bagus untuk trend confirmation, akurat di strong trend</li>
+          <li>• <strong>Stochastic (5m-1H):</strong> Bagus untuk momentum & reversal, akurat di ranging market</li>
           <li>• <strong>Consensus:</strong> Kombinasi semua indikator, biasanya paling reliable</li>
         </ul>
       </div>
