@@ -90,6 +90,47 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     return { k, d };
   };
 
+  // Calculate Fibonacci Retracement
+  const calculateFibonacci = (prices: number[]) => {
+    if (prices.length < 20) {
+      return {
+        high: 0,
+        low: 0,
+        levels: { '0': 0, '23.6': 0, '38.2': 0, '50': 0, '61.8': 0, '78.6': 0, '100': 0 },
+        trend: 'neutral' as 'uptrend' | 'downtrend' | 'neutral'
+      };
+    }
+
+    // Find swing high and low in recent price action (last 50 candles)
+    const recentPrices = prices.slice(-50);
+    const high = Math.max(...recentPrices);
+    const low = Math.min(...recentPrices);
+    const diff = high - low;
+
+    // Determine trend based on where current price is
+    const midPoint = (high + low) / 2;
+    let trend: 'uptrend' | 'downtrend' | 'neutral' = 'neutral';
+    
+    if (prices[prices.length - 1] > midPoint) {
+      trend = 'uptrend';
+    } else if (prices[prices.length - 1] < midPoint) {
+      trend = 'downtrend';
+    }
+
+    // Calculate Fibonacci levels
+    const levels = {
+      '0': high,
+      '23.6': high - (diff * 0.236),
+      '38.2': high - (diff * 0.382),
+      '50': high - (diff * 0.5),
+      '61.8': high - (diff * 0.618),
+      '78.6': high - (diff * 0.786),
+      '100': low
+    };
+
+    return { high, low, levels, trend };
+  };
+
   // Get prices array
   const prices = priceHistory.map((p) => p.price);
 
@@ -100,6 +141,7 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
   const ma50 = calculateMA(prices, 50);
   const ma200 = calculateMA(prices, 200);
   const stochastic = calculateStochastic(prices, 14);
+  const fibonacci = calculateFibonacci(prices);
 
   // RSI Signal
   const getRSISignal = (rsi: number) => {
@@ -393,8 +435,117 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
   const maTradingSignal = getMATradingSignal();
   const stochasticTradingSignal = getStochasticTradingSignal();
 
+  const getFibonacciTradingSignal = (): Signal => {
+    const { levels, trend } = fibonacci;
+    const price = currentPrice;
+    
+    // Find nearest Fibonacci level
+    const fibLevels = Object.entries(levels).map(([key, value]) => ({
+      level: key,
+      price: value,
+      distance: Math.abs(price - value)
+    })).sort((a, b) => a.distance - b.distance);
+    
+    const nearestLevel = fibLevels[0];
+    const tolerance = (fibonacci.high - fibonacci.low) * 0.01; // 1% tolerance
+    
+    // Price at key Fibonacci support levels (potential BUY)
+    if (trend === 'downtrend' || trend === 'neutral') {
+      if (Math.abs(price - levels['61.8']) < tolerance) {
+        const entry = price;
+        const stopLoss = levels['78.6'];
+        const takeProfit = levels['38.2'];
+        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+        
+        return {
+          action: 'BUY',
+          strength: 'Strong',
+          reason: `Price at Fib 61.8% (${levels['61.8'].toFixed(2)}) - Golden ratio support`,
+          entry: parseFloat(entry.toFixed(2)),
+          stopLoss: parseFloat(stopLoss.toFixed(2)),
+          takeProfit: parseFloat(takeProfit.toFixed(2)),
+          riskReward: parseFloat(riskReward.toFixed(2))
+        };
+      } else if (Math.abs(price - levels['78.6']) < tolerance) {
+        const entry = price;
+        const stopLoss = levels['100'];
+        const takeProfit = levels['50'];
+        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+        
+        return {
+          action: 'BUY',
+          strength: 'Moderate',
+          reason: `Price at Fib 78.6% (${levels['78.6'].toFixed(2)}) - Deep retracement support`,
+          entry: parseFloat(entry.toFixed(2)),
+          stopLoss: parseFloat(stopLoss.toFixed(2)),
+          takeProfit: parseFloat(takeProfit.toFixed(2)),
+          riskReward: parseFloat(riskReward.toFixed(2))
+        };
+      } else if (Math.abs(price - levels['50']) < tolerance) {
+        const entry = price;
+        const stopLoss = levels['61.8'];
+        const takeProfit = levels['23.6'];
+        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+        
+        return {
+          action: 'BUY',
+          strength: 'Moderate',
+          reason: `Price at Fib 50% (${levels['50'].toFixed(2)}) - Mid retracement support`,
+          entry: parseFloat(entry.toFixed(2)),
+          stopLoss: parseFloat(stopLoss.toFixed(2)),
+          takeProfit: parseFloat(takeProfit.toFixed(2)),
+          riskReward: parseFloat(riskReward.toFixed(2))
+        };
+      }
+    }
+    
+    // Price at key Fibonacci resistance levels (potential SELL)
+    if (trend === 'uptrend' || trend === 'neutral') {
+      if (Math.abs(price - levels['38.2']) < tolerance) {
+        const entry = price;
+        const stopLoss = levels['23.6'];
+        const takeProfit = levels['61.8'];
+        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+        
+        return {
+          action: 'SELL',
+          strength: 'Moderate',
+          reason: `Price at Fib 38.2% (${levels['38.2'].toFixed(2)}) - Resistance level`,
+          entry: parseFloat(entry.toFixed(2)),
+          stopLoss: parseFloat(stopLoss.toFixed(2)),
+          takeProfit: parseFloat(takeProfit.toFixed(2)),
+          riskReward: parseFloat(riskReward.toFixed(2))
+        };
+      } else if (Math.abs(price - levels['23.6']) < tolerance) {
+        const entry = price;
+        const stopLoss = levels['0'];
+        const takeProfit = levels['50'];
+        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+        
+        return {
+          action: 'SELL',
+          strength: 'Moderate',
+          reason: `Price at Fib 23.6% (${levels['23.6'].toFixed(2)}) - Shallow retracement resistance`,
+          entry: parseFloat(entry.toFixed(2)),
+          stopLoss: parseFloat(stopLoss.toFixed(2)),
+          takeProfit: parseFloat(takeProfit.toFixed(2)),
+          riskReward: parseFloat(riskReward.toFixed(2))
+        };
+      }
+    }
+    
+    // Price between levels
+    return {
+      action: 'HOLD',
+      strength: 'Weak',
+      reason: `Price between Fib levels - Wait for ${nearestLevel.level}% at $${nearestLevel.price.toFixed(2)}`
+    };
+  };
+
+  const fibonacciTradingSignal = getFibonacciTradingSignal();
+
   // Calculate consensus
-  const signals = [rsiTradingSignal, macdTradingSignal, maTradingSignal, stochasticTradingSignal];
+  const signals = [rsiTradingSignal, macdTradingSignal, maTradingSignal, stochasticTradingSignal, fibonacciTradingSignal];
   const buyCount = signals.filter(s => s.action === 'BUY').length;
   const sellCount = signals.filter(s => s.action === 'SELL').length;
   
@@ -410,7 +561,7 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     consensus = {
       action: 'BUY',
       strength: buyCount >= 3 ? 'Strong' : 'Moderate',
-      reason: `${buyCount}/4 indicators bullish`,
+      reason: `${buyCount}/5 indicators bullish`,
       entry: parseFloat(avgEntry.toFixed(2)),
       stopLoss: parseFloat(avgSL.toFixed(2)),
       takeProfit: parseFloat(avgTP.toFixed(2)),
@@ -427,7 +578,7 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
     consensus = {
       action: 'SELL',
       strength: sellCount >= 3 ? 'Strong' : 'Moderate',
-      reason: `${sellCount}/4 indicators bearish`,
+      reason: `${sellCount}/5 indicators bearish`,
       entry: parseFloat(avgEntry.toFixed(2)),
       stopLoss: parseFloat(avgSL.toFixed(2)),
       takeProfit: parseFloat(avgTP.toFixed(2)),
@@ -777,6 +928,115 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
         </div>
       </div>
 
+      {/* Fibonacci Retracement - Full Width */}
+      <div className="mt-4 bg-gray-900 rounded-lg p-4 border-l-4 border-cyan-500">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-base font-semibold text-gray-300">Fibonacci Retracement</h3>
+            <p className="text-xs text-cyan-400">⏱️ Best: 1H-Daily | Trend: {fibonacci.trend.toUpperCase()}</p>
+          </div>
+          <Activity className="w-6 h-6 text-cyan-400" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Fibonacci Levels */}
+          <div className="bg-gray-800 rounded-lg p-3">
+            <p className="text-xs font-semibold text-cyan-400 mb-2">📊 Fibonacci Levels:</p>
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between items-center py-1 border-b border-gray-700">
+                <span className="text-gray-400">0% (High)</span>
+                <span className="text-white font-semibold">${fibonacci.levels['0'].toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="text-gray-400">23.6%</span>
+                <span className={`font-semibold ${Math.abs(currentPrice - fibonacci.levels['23.6']) < 5 ? 'text-yellow-400' : 'text-gray-300'}`}>
+                  ${fibonacci.levels['23.6'].toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="text-gray-400">38.2%</span>
+                <span className={`font-semibold ${Math.abs(currentPrice - fibonacci.levels['38.2']) < 5 ? 'text-yellow-400' : 'text-gray-300'}`}>
+                  ${fibonacci.levels['38.2'].toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1 bg-blue-900 bg-opacity-30">
+                <span className="text-blue-400 font-semibold">50%</span>
+                <span className={`font-semibold ${Math.abs(currentPrice - fibonacci.levels['50']) < 5 ? 'text-yellow-400' : 'text-blue-300'}`}>
+                  ${fibonacci.levels['50'].toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1 bg-yellow-900 bg-opacity-30">
+                <span className="text-yellow-400 font-semibold">61.8% (Golden)</span>
+                <span className={`font-semibold ${Math.abs(currentPrice - fibonacci.levels['61.8']) < 5 ? 'text-yellow-400' : 'text-yellow-300'}`}>
+                  ${fibonacci.levels['61.8'].toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="text-gray-400">78.6%</span>
+                <span className={`font-semibold ${Math.abs(currentPrice - fibonacci.levels['78.6']) < 5 ? 'text-yellow-400' : 'text-gray-300'}`}>
+                  ${fibonacci.levels['78.6'].toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1 border-t border-gray-700">
+                <span className="text-gray-400">100% (Low)</span>
+                <span className="text-white font-semibold">${fibonacci.levels['100'].toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between items-center py-2 mt-2 border-t-2 border-cyan-600">
+                <span className="text-cyan-400 font-semibold">Current Price</span>
+                <span className="text-cyan-300 font-bold">${currentPrice.toFixed(2)}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Fibonacci Trading Signal */}
+          <div className="space-y-3">
+            <div className={`p-3 rounded-lg border-2 ${getSignalBg(fibonacciTradingSignal.action)}`}>
+              <div className="flex items-center gap-2 mb-2">
+                {(() => {
+                  const Icon = getSignalIcon(fibonacciTradingSignal.action);
+                  return <Icon className={`w-5 h-5 ${getSignalColor(fibonacciTradingSignal.action)}`} />;
+                })()}
+                <span className={`font-bold text-lg ${getSignalColor(fibonacciTradingSignal.action)}`}>
+                  {fibonacciTradingSignal.action}
+                </span>
+                <span className="text-xs px-2 py-1 rounded bg-gray-700 text-gray-300">
+                  {fibonacciTradingSignal.strength}
+                </span>
+              </div>
+              <p className="text-sm text-gray-300 mb-3">{fibonacciTradingSignal.reason}</p>
+              
+              {fibonacciTradingSignal.entry && (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Entry:</span>
+                    <span className="text-white font-semibold">${fibonacciTradingSignal.entry}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Stop Loss:</span>
+                    <span className="text-red-400 font-semibold">${fibonacciTradingSignal.stopLoss}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Take Profit:</span>
+                    <span className="text-green-400 font-semibold">${fibonacciTradingSignal.takeProfit}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-gray-700">
+                    <span className="text-gray-400">Risk:Reward</span>
+                    <span className="text-blue-400 font-bold">1:{fibonacciTradingSignal.riskReward}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-cyan-900 bg-opacity-20 border border-cyan-700 rounded p-2">
+              <p className="text-xs text-cyan-200">
+                <strong>💡 Fibonacci Tips:</strong> Level 61.8% (Golden Ratio) adalah support/resistance terkuat. 
+                Level 50% bagus untuk entry konservatif. Tunggu konfirmasi candle close sebelum entry!
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Scalping 50-100 Pips Strategy */}
       <div className="mt-4 bg-gradient-to-r from-orange-900 to-red-900 bg-opacity-30 border-2 border-orange-500 rounded-lg p-4">
         <h3 className="text-base font-bold text-orange-300 mb-3 flex items-center gap-2">
@@ -876,6 +1136,7 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
           <li>• <strong>MACD (1H-Daily):</strong> Bagus untuk trend following, akurat di trending market</li>
           <li>• <strong>MA (4H-Weekly):</strong> Bagus untuk trend confirmation, akurat di strong trend</li>
           <li>• <strong>Stochastic (5m-1H):</strong> Bagus untuk momentum & reversal, akurat di ranging market</li>
+          <li>• <strong>Fibonacci (1H-Daily):</strong> Bagus untuk support/resistance, akurat di retracement</li>
           <li>• <strong>Consensus:</strong> Kombinasi semua indikator, biasanya paling reliable</li>
         </ul>
       </div>
