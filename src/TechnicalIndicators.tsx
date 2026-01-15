@@ -436,112 +436,110 @@ const TechnicalIndicators = ({ priceHistory, currentPrice }: IndicatorProps) => 
   const stochasticTradingSignal = getStochasticTradingSignal();
 
   const getFibonacciTradingSignal = (): Signal => {
-    const { levels, trend } = fibonacci;
+    const { levels } = fibonacci;
     const price = currentPrice;
-    
-    // Find nearest Fibonacci level
+    const recentPrices = prices.slice(-5);
+    const prevPrice = recentPrices.length >= 2 ? recentPrices[recentPrices.length - 2] : price;
+    const priceChange = price - prevPrice;
+    const priceChangePercent = (priceChange / prevPrice) * 100;
+    const isBullishBounce = priceChange > 0 && Math.abs(priceChangePercent) > 0.1;
+    const isBearishRejection = priceChange < 0 && Math.abs(priceChangePercent) > 0.1;
     const fibLevels = Object.entries(levels).map(([key, value]) => ({
       level: key,
       price: value,
       distance: Math.abs(price - value)
     })).sort((a, b) => a.distance - b.distance);
-    
     const nearestLevel = fibLevels[0];
-    const tolerance = (fibonacci.high - fibonacci.low) * 0.01; // 1% tolerance
+    const tolerance = (fibonacci.high - fibonacci.low) * 0.015;
     
-    // Price at key Fibonacci support levels (potential BUY)
-    if (trend === 'downtrend' || trend === 'neutral') {
-      if (Math.abs(price - levels['61.8']) < tolerance) {
-        const entry = price;
-        const stopLoss = levels['78.6'];
-        const takeProfit = levels['38.2'];
-        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
-        
-        return {
-          action: 'BUY',
-          strength: 'Strong',
-          reason: `Price at Fib 61.8% (${levels['61.8'].toFixed(2)}) - Golden ratio support`,
-          entry: parseFloat(entry.toFixed(2)),
-          stopLoss: parseFloat(stopLoss.toFixed(2)),
-          takeProfit: parseFloat(takeProfit.toFixed(2)),
-          riskReward: parseFloat(riskReward.toFixed(2))
-        };
-      } else if (Math.abs(price - levels['78.6']) < tolerance) {
-        const entry = price;
-        const stopLoss = levels['100'];
-        const takeProfit = levels['50'];
-        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
-        
-        return {
-          action: 'BUY',
-          strength: 'Moderate',
-          reason: `Price at Fib 78.6% (${levels['78.6'].toFixed(2)}) - Deep retracement support`,
-          entry: parseFloat(entry.toFixed(2)),
-          stopLoss: parseFloat(stopLoss.toFixed(2)),
-          takeProfit: parseFloat(takeProfit.toFixed(2)),
-          riskReward: parseFloat(riskReward.toFixed(2))
-        };
-      } else if (Math.abs(price - levels['50']) < tolerance) {
-        const entry = price;
-        const stopLoss = levels['61.8'];
-        const takeProfit = levels['23.6'];
-        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
-        
-        return {
-          action: 'BUY',
-          strength: 'Moderate',
-          reason: `Price at Fib 50% (${levels['50'].toFixed(2)}) - Mid retracement support`,
-          entry: parseFloat(entry.toFixed(2)),
-          stopLoss: parseFloat(stopLoss.toFixed(2)),
-          takeProfit: parseFloat(takeProfit.toFixed(2)),
-          riskReward: parseFloat(riskReward.toFixed(2))
-        };
-      }
+    if (Math.abs(price - levels['61.8']) < tolerance) {
+      const entry = price;
+      const stopLoss = levels['78.6'];
+      const takeProfit = levels['38.2'];
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      return {
+        action: 'BUY',
+        strength: isBullishBounce ? 'Strong' : 'Moderate',
+        reason: isBullishBounce ? `🎯 AUTO-ENTRY: Bullish bounce at Fib 61.8% - Golden ratio confirmed!` : `⏳ PENDING: Price at Fib 61.8% - Wait for bullish candle`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
     }
     
-    // Price at key Fibonacci resistance levels (potential SELL)
-    if (trend === 'uptrend' || trend === 'neutral') {
-      if (Math.abs(price - levels['38.2']) < tolerance) {
-        const entry = price;
-        const stopLoss = levels['23.6'];
-        const takeProfit = levels['61.8'];
-        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
-        
-        return {
-          action: 'SELL',
-          strength: 'Moderate',
-          reason: `Price at Fib 38.2% (${levels['38.2'].toFixed(2)}) - Resistance level`,
-          entry: parseFloat(entry.toFixed(2)),
-          stopLoss: parseFloat(stopLoss.toFixed(2)),
-          takeProfit: parseFloat(takeProfit.toFixed(2)),
-          riskReward: parseFloat(riskReward.toFixed(2))
-        };
-      } else if (Math.abs(price - levels['23.6']) < tolerance) {
-        const entry = price;
-        const stopLoss = levels['0'];
-        const takeProfit = levels['50'];
-        const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
-        
-        return {
-          action: 'SELL',
-          strength: 'Moderate',
-          reason: `Price at Fib 23.6% (${levels['23.6'].toFixed(2)}) - Shallow retracement resistance`,
-          entry: parseFloat(entry.toFixed(2)),
-          stopLoss: parseFloat(stopLoss.toFixed(2)),
-          takeProfit: parseFloat(takeProfit.toFixed(2)),
-          riskReward: parseFloat(riskReward.toFixed(2))
-        };
-      }
+    if (Math.abs(price - levels['78.6']) < tolerance) {
+      const entry = price;
+      const stopLoss = levels['100'];
+      const takeProfit = levels['50'];
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      return {
+        action: 'BUY',
+        strength: isBullishBounce ? 'Strong' : 'Moderate',
+        reason: isBullishBounce ? `🎯 AUTO-ENTRY: Bullish bounce at Fib 78.6% - Deep retracement confirmed!` : `⏳ PENDING: Price at Fib 78.6% - Wait for bullish candle`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
     }
     
-    // Price between levels
+    if (Math.abs(price - levels['50']) < tolerance) {
+      const entry = price;
+      const stopLoss = levels['61.8'];
+      const takeProfit = levels['23.6'];
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      return {
+        action: 'BUY',
+        strength: isBullishBounce ? 'Strong' : 'Moderate',
+        reason: isBullishBounce ? `🎯 AUTO-ENTRY: Bullish bounce at Fib 50% - Mid level confirmed!` : `⏳ PENDING: Price at Fib 50% - Wait for bullish candle`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    
+    if (Math.abs(price - levels['38.2']) < tolerance) {
+      const entry = price;
+      const stopLoss = levels['23.6'];
+      const takeProfit = levels['61.8'];
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      return {
+        action: 'SELL',
+        strength: isBearishRejection ? 'Strong' : 'Moderate',
+        reason: isBearishRejection ? `🎯 AUTO-ENTRY: Bearish rejection at Fib 38.2% - Resistance confirmed!` : `⏳ PENDING: Price at Fib 38.2% - Wait for bearish candle`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    
+    if (Math.abs(price - levels['23.6']) < tolerance) {
+      const entry = price;
+      const stopLoss = levels['0'];
+      const takeProfit = levels['50'];
+      const riskReward = Math.abs(takeProfit - entry) / Math.abs(entry - stopLoss);
+      return {
+        action: 'SELL',
+        strength: isBearishRejection ? 'Strong' : 'Moderate',
+        reason: isBearishRejection ? `🎯 AUTO-ENTRY: Bearish rejection at Fib 23.6% - Resistance confirmed!` : `⏳ PENDING: Price at Fib 23.6% - Wait for bearish candle`,
+        entry: parseFloat(entry.toFixed(2)),
+        stopLoss: parseFloat(stopLoss.toFixed(2)),
+        takeProfit: parseFloat(takeProfit.toFixed(2)),
+        riskReward: parseFloat(riskReward.toFixed(2))
+      };
+    }
+    
+    const distanceToNearest = ((nearestLevel.distance / price) * 100).toFixed(2);
     return {
       action: 'HOLD',
       strength: 'Weak',
-      reason: `Price between Fib levels - Wait for ${nearestLevel.level}% at $${nearestLevel.price.toFixed(2)}`
+      reason: `📍 Price ${distanceToNearest}% away from Fib ${nearestLevel.level}%`
     };
   };
-
+    
   const fibonacciTradingSignal = getFibonacciTradingSignal();
 
   // Calculate consensus
